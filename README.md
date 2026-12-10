@@ -2,6 +2,10 @@
 
 Synthetic emergency-response demo for RR Nagar, Bengaluru. It includes a Supabase/PostGIS schema and seed, scenario weather, a rules-backed Sentinel with replay output, greedy supply decisions, hazard buffers, a FastAPI control API, and a Leaflet dashboard.
 
+## Live demo
+
+The Render Free deployment is live at **https://hazslay.onrender.com/**. Health check: [https://hazslay.onrender.com/healthz](https://hazslay.onrender.com/healthz). After opening the app, use **Play**, **Advance 1 hour**, **Inject hazard**, and **Reset** to walk through the demo. Free instances sleep when idle, so the first request may take about a minute to wake.
+
 ## Run locally
 
 Requirements: Python 3.11+ and the Supabase CLI via `npx`.
@@ -23,7 +27,7 @@ The committed migrations and synthetic seed were applied to the Supabase project
 3. Choose **Docker** as the runtime, use `./Dockerfile`, and select the **Free** instance type.
 4. Set the health check path to `/healthz`.
 5. Set `LLM_MODE=replay` and `WEATHER_MODE=scenario` for the offline-safe demo. Add `SUPABASE_DB_URL`, `GOOGLE_WEATHER_API_KEY`, `NVIDIA_API_KEY_LIGHTNING`, and `NVIDIA_API_KEY_SUPER` as secrets only if needed for database maintenance or future live integrations. The deployed MVP dashboard serves its scenario/seed snapshot in process; it does not open a database connection at runtime.
-6. Deploy and verify `https://<your-service>.onrender.com/healthz` returns `{"status":"ok",...}`.
+6. Deploy and verify `https://<your-service>.onrender.com/healthz` returns `{"status":"ok",...}`. The current deployment is https://hazslay.onrender.com/.
 
 `render.yaml` is an optional Free-plan Blueprint. Render's current Free Docker hosting docs say a credit card isn't required; if the Blueprint flow blocks on billing, use the manual flow above and confirm that the selected instance type is Free. [Render Free Docker hosting](https://render.com/hosting/docker)
 
