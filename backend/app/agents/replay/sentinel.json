@@ -1,0 +1,17 @@
+{
+  "default": {
+    "level": "WATCH",
+    "threat_type": "flood",
+    "trend": "worsening",
+    "confidence": 0.78,
+    "affected_area_hint": "Synthetic RR Nagar demo area",
+    "key_metrics": {
+      "signal": "forecast accumulation and precipitation probability"
+    },
+    "reasoning": "Forecast rainfall is increasing near exposed corridors. Reassess as onset approaches.",
+    "recommended_actions": [
+      "Stage water and medical supplies before the forecast onset.",
+      "Check low crossings before dispatch."
+    ]
+  }
+}

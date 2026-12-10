@@ -1,0 +1,40 @@
+# RR Nagar Emergency Coordination MVP
+
+Synthetic emergency-response demo for RR Nagar, Bengaluru. It includes a Supabase/PostGIS schema and seed, scenario weather, a rules-backed Sentinel with replay output, greedy supply decisions, hazard buffers, a FastAPI control API, and a Leaflet dashboard.
+
+## Run locally
+
+Requirements: Python 3.11+ and the Supabase CLI via `npx`.
+
+```sh
+make setup
+make test
+make demo
+```
+
+Open `http://localhost:10000`. For auto-reload, run `make dev` and open `http://127.0.0.1:8000`.
+
+The committed migrations and synthetic seed were applied to the Supabase project. To reseed idempotently, ensure `SUPABASE_DB_URL` is exported or available in the ignored local `.env`, then run `make seed`. Do not commit `.env`.
+
+## Deploy one service on Render
+
+1. Push this repository to a GitHub repo.
+2. In Render, choose **New + → Blueprint**, select the repo, and apply `render.yaml`. Alternatively create a **Web Service** with runtime **Docker** and the repository's `Dockerfile`.
+3. Set `LLM_MODE=replay` and `WEATHER_MODE=scenario` for the offline-safe demo. Add `SUPABASE_DB_URL`, `GOOGLE_WEATHER_API_KEY`, `NVIDIA_API_KEY_LIGHTNING`, and `NVIDIA_API_KEY_SUPER` as secrets if needed for database maintenance or live integrations. The deployed MVP dashboard currently serves its scenario/seed snapshot in process; it does not open a database connection at runtime.
+4. Deploy and verify `https://<your-service>.onrender.com/healthz` returns `{"status":"ok",...}`.
+
+Render runs the container command from [Dockerfile](./Dockerfile):
+
+```sh
+uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT:-10000}
+```
+
+The service serves the built static dashboard and WebSocket from the same FastAPI process. Render web services must bind to `0.0.0.0` and the injected `PORT`; the default is `10000`. [Render web-service documentation](https://render.com/docs/web-services)
+
+## MVP notes
+
+- All facilities, vehicles, hazards, and populations are synthetic.
+- The Google integration probe is recorded once in `weather_snapshots`; scenario mode drives the dashboard.
+- Route selection and reroute logic are implemented and tested, but the public OSRM probe failed TLS in this environment. Dashboard routes are clearly labelled schematic.
+- Evaluation numbers are computed from the demo broker output and representative route geometry, not a full scenario evaluation suite.
+- Full production database-backed runtime, live fleet GPS, and evaluation suite are outside this time-boxed MVP.

@@ -1,0 +1,11 @@
+{
+  "rain_heavy_24h_mm": 64.5,
+  "rain_very_heavy_24h_mm": 115.6,
+  "rain_extremely_heavy_24h_mm": 204.5,
+  "onset_hourly_rain_mm": 1.0,
+  "quiet_hourly_rain_mm": 0.1,
+  "quiet_hours_to_clear": 6,
+  "watch_onset_hours": 12,
+  "warning_onset_hours": 3,
+  "emergency_current_rain_mm": 15.0
+}

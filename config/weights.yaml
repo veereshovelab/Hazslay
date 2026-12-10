@@ -1,0 +1,12 @@
+{
+  "broker": {
+    "eta": 0.08,
+    "risk": 2.0,
+    "distance": 0.12,
+    "reserve_depletion": 1.5,
+    "expiry_priority": 1.0,
+    "extra_stops": 0.4,
+    "unreliable_supplier": 4.0,
+    "substitution_quality": 2.5
+  }
+}
