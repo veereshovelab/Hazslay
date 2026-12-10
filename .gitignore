@@ -12,3 +12,6 @@ coverage/
 reports/*.json
 reports/*.md
 .hallmark/
+.vercel/
+.vercel
+.env*
