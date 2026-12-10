@@ -16,12 +16,14 @@ Open `http://localhost:10000`. For auto-reload, run `make dev` and open `http://
 
 The committed migrations and synthetic seed were applied to the Supabase project. To reseed idempotently, ensure `SUPABASE_DB_URL` is exported or available in the ignored local `.env`, then run `make seed`. Do not commit `.env`.
 
-## Deploy one service on Render
+## Deploy one service on Render Free
 
 1. Push this repository to a GitHub repo.
-2. In Render, choose **New + → Blueprint**, select the repo, and apply `render.yaml`. Alternatively create a **Web Service** with runtime **Docker** and the repository's `Dockerfile`.
+2. In Render, choose **New + → Blueprint**, select the repo, and apply `render.yaml` (it pins the service to the Free plan). Alternatively create a **Web Service**, choose the **Free** plan and **Docker** runtime, and use the repository's `Dockerfile`.
 3. Set `LLM_MODE=replay` and `WEATHER_MODE=scenario` for the offline-safe demo. Add `SUPABASE_DB_URL`, `GOOGLE_WEATHER_API_KEY`, `NVIDIA_API_KEY_LIGHTNING`, and `NVIDIA_API_KEY_SUPER` as secrets if needed for database maintenance or live integrations. The deployed MVP dashboard currently serves its scenario/seed snapshot in process; it does not open a database connection at runtime.
 4. Deploy and verify `https://<your-service>.onrender.com/healthz` returns `{"status":"ok",...}`.
+
+Free-tier behavior: Render spins the service down after 15 minutes without inbound requests; waking it can take about a minute. It has a shared 750 free-instance-hour monthly allowance per workspace and an ephemeral filesystem. The MVP's simulation is in memory, so a restart or spin-down resets it. This is suitable for a hackathon demo, not continuous production availability. [Render free-instance limits](https://render.com/docs/free)
 
 Render runs the container command from [Dockerfile](./Dockerfile):
 

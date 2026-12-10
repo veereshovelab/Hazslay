@@ -2,6 +2,7 @@ services:
   - type: web
     name: rr-nagar-response-mvp
     runtime: docker
+    plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /healthz
     envVars:
