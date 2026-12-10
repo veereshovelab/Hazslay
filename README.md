@@ -16,6 +16,10 @@ Open `http://localhost:10000`. For auto-reload, run `make dev` and open `http://
 
 The committed migrations and synthetic seed were applied to the Supabase project. To reseed idempotently, ensure `SUPABASE_DB_URL` is exported or available in the ignored local `.env`, then run `make seed`. Do not commit `.env`.
 
+## Live Vercel deployment
+
+The current production app is [hazslay.vercel.app](https://hazslay.vercel.app/). Its health endpoint is [hazslay.vercel.app/healthz](https://hazslay.vercel.app/healthz). Use **Play**, **Advance 1 hour**, **Inject hazard**, and **Reset** to walk through the demo.
+
 ## Deploy on Vercel
 
 1. Push this repository to a GitHub repo.
