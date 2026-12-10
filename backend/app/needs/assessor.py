@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, List
+import math
+from typing import Any, Dict, List
 
 
 DEFAULT_DAILY_RATES = {
@@ -25,7 +26,40 @@ def assess_line(
     daily_rates: Dict[str, Dict[str, float]] = DEFAULT_DAILY_RATES,
     criticality: int = 3,
 ) -> Dict[str, Any]:
+    if not isinstance(population_groups, dict):
+        raise ValueError("population_groups must be a mapping")
+    validated_inputs = {}
+    for name, value in (("on_hand", on_hand), ("inbound", inbound), ("horizon_days", horizon_days), ("buffer_fraction", buffer_fraction)):
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"{name} must be a finite non-negative number") from None
+        if not math.isfinite(number) or number < 0:
+            raise ValueError(f"{name} must be a finite non-negative number")
+        validated_inputs[name] = number
+    on_hand = validated_inputs["on_hand"]
+    inbound = validated_inputs["inbound"]
+    horizon_days = validated_inputs["horizon_days"]
+    buffer_fraction = validated_inputs["buffer_fraction"]
+    try:
+        criticality = int(criticality)
+    except (TypeError, ValueError):
+        raise ValueError("criticality must be between 1 and 5") from None
+    if not 1 <= criticality <= 5:
+        raise ValueError("criticality must be between 1 and 5")
+    try:
+        counts = [float(count) for count in population_groups.values()]
+    except (TypeError, ValueError):
+        raise ValueError("population headcounts must be non-negative integers") from None
+    if any(not math.isfinite(count) or count < 0 or not count.is_integer() for count in counts):
+        raise ValueError("population headcounts must be non-negative integers")
     rates = daily_rates.get(item_code, {})
+    try:
+        numeric_rates = [float(rate) for rate in rates.values()]
+    except (TypeError, ValueError):
+        raise ValueError("daily need rates must be finite and non-negative") from None
+    if any(not math.isfinite(rate) or rate < 0 for rate in numeric_rates):
+        raise ValueError("daily need rates must be finite and non-negative")
     demand_per_day = sum(int(count) * float(rates.get(group, 0.0)) for group, count in population_groups.items())
     required = demand_per_day * horizon_days * (1 + buffer_fraction)
     shortfall = max(0.0, required - float(on_hand) - float(inbound))

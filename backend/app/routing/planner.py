@@ -6,6 +6,7 @@ import math
 import urllib.parse
 import urllib.request
 import json
+import urllib.error
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 
@@ -26,16 +27,23 @@ def _point_to_segment_m(point: Coordinate, a: Coordinate, b: Coordinate) -> floa
 
 
 def hazard_risk(route: Dict[str, Any], hazards: Sequence[Dict[str, Any]]) -> Tuple[float, bool, List[str]]:
-    coords_lonlat = route.get("geometry", {}).get("coordinates", [])
-    coords = [(float(lat), float(lon)) for lon, lat in coords_lonlat]
+    coords_lonlat = (route.get("geometry") or {}).get("coordinates", [])
+    try:
+        coords = [(float(lat), float(lon)) for lon, lat in coords_lonlat]
+    except (TypeError, ValueError):
+        return 0.0, True, ["invalid route geometry"]
     if len(coords) < 2:
-        return 0.0, False, []
+        return 0.0, True, ["invalid route geometry"]
+    if any(not math.isfinite(lat) or not math.isfinite(lon) or not -90 <= lat <= 90 or not -180 <= lon <= 180 for lat, lon in coords):
+        return 0.0, True, ["invalid route coordinates"]
     score = 0.0
     unsafe = False
     crossed: List[str] = []
     for hazard in hazards:
         center = (float(hazard["lat"]), float(hazard["lon"]))
         radius = float(hazard.get("radius_m", 180.0))
+        if not math.isfinite(radius) or radius <= 0:
+            raise ValueError("hazard radius_m must be a finite positive distance")
         distance = min(_point_to_segment_m(center, a, b) for a, b in zip(coords, coords[1:]))
         if distance <= radius:
             severity = int(hazard.get("severity", 1))
@@ -53,11 +61,23 @@ def plan_from_alternatives(
 ) -> Dict[str, Any]:
     if not routes:
         return {"status": "no_route", "baseline": None, "safe": None}
-    baseline = min(routes, key=lambda route: float(route.get("distance", float("inf"))))
-    scored = []
+    valid_routes = []
     for route in routes:
+        if not isinstance(route, dict):
+            continue
+        try:
+            distance, duration = float(route.get("distance")), float(route.get("duration"))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(distance) and distance >= 0 and math.isfinite(duration) and duration >= 0:
+            valid_routes.append(route)
+    if not valid_routes:
+        return {"status": "no_route", "baseline": None, "safe": None}
+    baseline = min(valid_routes, key=lambda route: float(route["distance"]))
+    scored = []
+    for route in valid_routes:
         risk, unsafe, crossed = hazard_risk(route, hazards)
-        scored.append((route, risk, unsafe, crossed, float(route.get("duration", 0.0)) + risk * risk_penalty_seconds))
+        scored.append((route, risk, unsafe, crossed, float(route["duration"]) + risk * risk_penalty_seconds))
     safe_routes = [entry for entry in scored if not entry[2]]
     if not safe_routes:
         return {"status": "no_safe_route", "baseline": baseline, "safe": None}
@@ -94,7 +114,11 @@ class OSRMProvider:
         return payload.get("routes", [])
 
     def plan(self, origin: Coordinate, destination: Coordinate, hazards: Sequence[Dict[str, Any]], hazard_version: int = 0) -> Dict[str, Any]:
-        return plan_from_alternatives(self.alternatives(origin, destination, hazard_version), hazards)
+        try:
+            alternatives = self.alternatives(origin, destination, hazard_version)
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
+            return {"status": "provider_error", "baseline": None, "safe": None}
+        return plan_from_alternatives(alternatives, hazards)
 
     def reroute_from_position(self, current_position: Coordinate, destination: Coordinate, hazards: Sequence[Dict[str, Any]], hazard_version: int) -> Dict[str, Any]:
         """Replan from latest truck telemetry after a hazard-version change."""

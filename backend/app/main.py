@@ -19,6 +19,7 @@ from backend.app.weather.scenario import ScenarioProvider
 from backend.app.weather.state_machine import ThreatStateMachine
 from backend.app.agents.sentinel import SentinelAgent
 from backend.app.routing.planner import _point_to_segment_m
+from backend.app.eval.metrics import demand_met_pct
 from scripts.run_supply_demo import build_supply_output
 
 
@@ -169,15 +170,15 @@ def _corridor_hazard_km(points: List[List[float]]) -> float:
 
 
 def _comparison_metrics() -> Dict[str, Any]:
-    total_need = sum(float(row.get("shortfall", 0)) for row in ALLOCATIONS)
-    smart_met = sum(min(float(row.get("qty", 0)), float(row.get("shortfall", 0))) for row in ALLOCATIONS)
+    shortfalls = [float(row.get("shortfall", 0)) for row in ALLOCATIONS]
+    smart_delivered = [float(row.get("qty", 0)) for row in ALLOCATIONS]
     nearest_stock = {"WATER": 240, "ORS": 900, "MEDS": 520, "INSULIN": 360, "RATION": 300, "TARP": 0}
-    baseline_met = sum(min(float(row.get("shortfall", 0)), nearest_stock.get(row["item_code"], 0)) for row in ALLOCATIONS)
+    baseline_delivered = [nearest_stock.get(row["item_code"], 0) for row in ALLOCATIONS]
     smart_eta = min((float(row["eta_h"]) for row in ALLOCATIONS if row.get("qty", 0) > 0 and row.get("eta_h") is not None), default=0)
-    baseline_eta = 0.25 if baseline_met else 0.0
+    baseline_eta = 0.25 if any(quantity > 0 for quantity in baseline_delivered) else 0.0
     routes = _state_routes()
     return {
-        "demand_met_pct": {"smart": round(100 * smart_met / max(total_need, 1), 1), "baseline": round(100 * baseline_met / max(total_need, 1), 1)},
+        "demand_met_pct": {"smart": demand_met_pct(shortfalls, smart_delivered), "baseline": demand_met_pct(shortfalls, baseline_delivered)},
         "km_in_hazard_zones": {"smart": _corridor_hazard_km(routes["safe"]), "baseline": _corridor_hazard_km(routes["naive"])},
         "time_to_first_dispatch_min": {"smart": round(smart_eta * 60, 1), "baseline": round(baseline_eta * 60, 1)},
         "basis": "synthetic allocations and representative schematic corridor; weather-blind nearest source baseline",
@@ -229,6 +230,8 @@ def reset_sim() -> Dict[str, Any]:
     HAZARDS[:] = copy.deepcopy(FLOOD_SPOTS)
     for index, (lat, lon, plate, _) in enumerate(VEHICLE_ROWS):
         TRUCKS[index].update({"lat": lat, "lon": lon, "plate": plate, "status": "idle", "progress": 0.0})
+        for route_key in ("origin", "destination", "route_status"):
+            TRUCKS[index].pop(route_key, None)
     MACHINE.level = "NORMAL"
     MACHINE.calm_polls = 0
     global WEATHER
@@ -241,7 +244,7 @@ def inject_hazard(request: InjectHazardRequest) -> Dict[str, Any]:
     SIM["hazard_version"] += 1
     HAZARDS.append({"name": request.name, "lat": request.lat, "lon": request.lon, "radius_m": request.radius_m, "severity": request.severity, "expected_depth_cm": 90, "injected": True})
     for truck in TRUCKS:
-        if truck["status"] == "EN_ROUTE":
+        if truck["status"] in ("EN_ROUTE", "REROUTED"):
             # MVP fallback reroutes from the current position around the injected circle.
             current = [truck["lat"], truck["lon"]]
             truck["origin"] = current

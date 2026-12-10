@@ -15,6 +15,8 @@ class ScenarioProvider:
 
     def forecast(self, clock_utc: Optional[datetime] = None) -> Dict[str, Any]:
         hours = self.template.get("forecastHours", [])
+        if not hours:
+            return {"forecastHours": [], "source": "scenario"}
         first_time = hours[0].get("forecastTime") or hours[0].get("interval", {}).get("startTime")
         now = clock_utc or datetime.fromisoformat(first_time.replace("Z", "+00:00"))
         if now.tzinfo is None:

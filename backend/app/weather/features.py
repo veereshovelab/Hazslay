@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -21,24 +22,73 @@ def _number(value: Any, default: float = 0.0) -> float:
     if isinstance(value, dict):
         return _number(value.get("value", value.get("degrees", value.get("percent", default))), default)
     try:
-        return float(value)
+        number = float(value)
     except (TypeError, ValueError):
-        return default
+        if value is None:
+            return default
+        raise ValueError("weather measurement must be numeric") from None
+    if not math.isfinite(number):
+        raise ValueError("weather measurement must be finite")
+    return number
 
 
 def _hourly_mm(hour: Dict[str, Any]) -> float:
-    quantity = hour.get("precipitation", {}).get("qpf", {}).get("quantity", {})
+    precipitation = hour.get("precipitation") or {}
+    if not isinstance(precipitation, dict):
+        raise ValueError("precipitation must be an object")
+    qpf = precipitation.get("qpf") or {}
+    if not isinstance(qpf, dict):
+        raise ValueError("precipitation.qpf must be an object")
+    quantity = qpf.get("quantity", {})
+    if not isinstance(quantity, dict):
+        raise ValueError("precipitation.qpf.quantity must be an object")
     value = _number(quantity)
     unit = str(quantity.get("unit", "MILLIMETERS")).lower() if isinstance(quantity, dict) else "millimeters"
     if unit in ("millimeters", "millimetres", "mm"):
         return value
     if unit in ("inches", "inch", "in"):
         return value * 25.4
-    return value
+    raise ValueError("unsupported precipitation quantity unit")
+
+
+def _visibility_m(hour: Dict[str, Any]) -> float:
+    visibility = hour.get("visibility") or {}
+    if not isinstance(visibility, dict):
+        raise ValueError("visibility must be an object")
+    distance = visibility.get("distance", 10000.0)
+    unit = visibility.get("unit", "METERS")
+    if isinstance(distance, dict):
+        unit = distance.get("unit", unit)
+    value = _number(distance, 10000.0)
+    normalized_unit = str(unit).upper()
+    if normalized_unit in ("METER", "METERS", "METRE", "METRES", "M"):
+        return value
+    if normalized_unit in ("KILOMETER", "KILOMETERS", "KILOMETRE", "KILOMETRES", "KM"):
+        return value * 1000.0
+    if normalized_unit in ("MILE", "MILES", "MI"):
+        return value * 1609.344
+    raise ValueError("unsupported visibility distance unit")
+
+
+def _gust_kmh(hour: Dict[str, Any]) -> float:
+    wind = hour.get("wind") or {}
+    if not isinstance(wind, dict):
+        raise ValueError("wind must be an object")
+    gust = wind.get("gust", {})
+    value = _number(gust)
+    unit = str(gust.get("unit", "KILOMETERS_PER_HOUR")).upper() if isinstance(gust, dict) else "KILOMETERS_PER_HOUR"
+    if unit in ("KILOMETERS_PER_HOUR", "KILOMETRES_PER_HOUR", "KMH", "KPH"):
+        return value
+    if unit in ("MILE_PER_HOUR", "MILES_PER_HOUR", "MPH"):
+        return value * 1.609344
+    raise ValueError("unsupported wind gust unit")
 
 
 def _timestamp(hour: Dict[str, Any]) -> datetime:
-    raw = hour.get("forecastTime") or hour.get("interval", {}).get("startTime")
+    interval = hour.get("interval") or {}
+    if not isinstance(interval, dict):
+        raise ValueError("forecast hour interval must be an object")
+    raw = hour.get("forecastTime") or interval.get("startTime")
     if raw is None:
         raise ValueError("forecast hour is missing interval.startTime")
     value = str(raw).replace("Z", "+00:00")
@@ -50,8 +100,13 @@ def _timestamp(hour: Dict[str, Any]) -> datetime:
 
 def extract_features(payload: Dict[str, Any], thresholds: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Return rain windows, threat timing, weather extremes, trend, and confidence."""
+    if not isinstance(payload, dict):
+        raise ValueError("weather response must be an object")
     limits = thresholds or load_thresholds()
-    hours: List[Dict[str, Any]] = sorted(payload.get("forecastHours", []), key=_timestamp)
+    raw_hours = payload.get("forecastHours", [])
+    if not isinstance(raw_hours, list) or any(not isinstance(hour, dict) for hour in raw_hours):
+        raise ValueError("forecastHours must be a list of hourly objects")
+    hours: List[Dict[str, Any]] = sorted(raw_hours, key=_timestamp)
     if not hours:
         return {
             "rain_accumulation_mm": {"1h": 0.0, "3h": 0.0, "6h": 0.0, "12h": 0.0, "24h": 0.0, "48h": 0.0},
@@ -90,17 +145,24 @@ def extract_features(payload: Dict[str, Any], thresholds: Optional[Dict[str, Any
     origin = times[0]
     to_hours = lambda value: round((value - origin).total_seconds() / 3600, 2) if value else None
 
-    probability = [
-        _number(hour.get("precipitation", {}).get("probability", {})) / 100.0
-        for hour in hours[:6]
-    ]
+    probability = []
+    for hour in hours[:6]:
+        precipitation = hour.get("precipitation") or {}
+        if not isinstance(precipitation, dict):
+            raise ValueError("precipitation must be an object")
+        probability.append(min(1.0, max(0.0, _number(precipitation.get("probability", {})) / 100.0)))
     current_six = sum(rain[:6])
     next_six = sum(rain[6:12])
     trend = "worsening" if next_six > current_six * 1.1 else "improving" if next_six < current_six * 0.9 else "steady"
-    gusts = [_number(hour.get("wind", {}).get("gust", {})) for hour in hours]
-    visibilities = [_number(hour.get("visibility", {}).get("distance", {}), 10000.0) for hour in hours]
+    gusts = [_gust_kmh(hour) for hour in hours]
+    visibilities = [_visibility_m(hour) for hour in hours]
     heat_indices = [_number(hour.get("heatIndex", {})) for hour in hours]
-    pressures = [_number(hour.get("airPressure", {}).get("meanSeaLevelMillibars", 0.0)) for hour in hours]
+    pressures = []
+    for hour in hours:
+        pressure = hour.get("airPressure") or {}
+        if not isinstance(pressure, dict):
+            raise ValueError("airPressure must be an object")
+        pressures.append(_number(pressure.get("meanSeaLevelMillibars", 0.0)))
     thunder = [_number(hour.get("thunderstormProbability", {})) for hour in hours]
 
     return {
