@@ -56,6 +56,37 @@ class GreedyBrokerTests(unittest.TestCase):
         self.assertNotEqual(result["decision"], "DISPATCH_NOW")
         self.assertEqual(result["qty"], 0)
 
+    def test_substitution_uses_declared_ratio_and_quality_decision(self):
+        line = {"facility_id": "camp", "item_code": "RATION", "shortfall": 10, "criticality": 4, "time_to_stockout_h": 24, "deadline_h": 2, "unit_weight_kg": 1, "unit_volume_m3": .01}
+        supplier = {"facility_id": "depot", "item_code": "RTE", "reliability": 1, "stock": {"qty_on_hand": 20, "qty_reserved": 0, "min_reserve_pct": 0}}
+        vehicle = {"id": "truck", "capacity_kg": 100, "capacity_m3": 1, "cold_chain": False}
+        routes = {("depot", "camp"): {"eta_h": .2, "risk": 0, "distance_km": 1, "passable": True}}
+        broker = GreedyBroker(substitutions={"RATION": [{"item_code": "RTE", "ratio": .5, "quality_penalty": .1}]})
+        result = broker.allocate([line], [supplier], [vehicle], routes)[0]
+        self.assertEqual(result["decision"], "DISPATCH_WITH_SUBSTITUTE")
+        self.assertEqual(result["source_item_code"], "RTE")
+        self.assertEqual(result["qty"], 10)
+        self.assertIn("SUBSTITUTE_SELECTED", result["reason_codes"])
+        self.assertGreater(result["score_breakdown"]["substitution_quality_cost"], 0)
+
+    def test_multiple_need_lines_share_the_same_reserve_limited_stock(self):
+        def line(camp):
+            return {"facility_id": camp, "item_code": "WATER", "shortfall": 80, "criticality": 5, "time_to_stockout_h": 24, "deadline_h": 2, "unit_weight_kg": 1, "unit_volume_m3": .001}
+
+        supplier = {"facility_id": "depot", "item_code": "WATER", "reliability": 1, "stock": {"qty_on_hand": 100, "qty_reserved": 20, "min_reserve_pct": .1}}
+        vehicles = [
+            {"id": "truck-a", "capacity_kg": 100, "capacity_m3": 1, "cold_chain": False},
+            {"id": "truck-b", "capacity_kg": 100, "capacity_m3": 1, "cold_chain": False},
+        ]
+        routes = {
+            ("depot", "camp-a"): {"eta_h": .2, "risk": 0, "distance_km": 1, "passable": True},
+            ("depot", "camp-b"): {"eta_h": .2, "risk": 0, "distance_km": 1, "passable": True},
+        }
+        result = GreedyBroker().allocate([line("camp-a"), line("camp-b")], [supplier], vehicles, routes)
+        dispatched = sum(row["qty"] for row in result)
+        self.assertEqual(dispatched, 80)
+        self.assertLessEqual(dispatched, usable_stock(supplier["stock"]))
+
 
 if __name__ == "__main__":
     unittest.main()
