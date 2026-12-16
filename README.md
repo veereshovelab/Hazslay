@@ -1,4 +1,4 @@
-# RR Nagar Emergency Coordination MVP
+# Emergency Coordination MVP
 
 Synthetic emergency-response demo for RR Nagar, Bengaluru. It includes a Supabase/PostGIS schema and seed, scenario weather, a rules-backed Sentinel with replay output, greedy supply decisions, hazard buffers, a FastAPI control API, and a Leaflet dashboard.
 
